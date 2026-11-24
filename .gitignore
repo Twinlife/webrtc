@@ -78,6 +78,7 @@
 /out-32
 /out-64
 /out-x64
+/out-linux
 /out-ios-sim
 /out-xcframework
 /out-java

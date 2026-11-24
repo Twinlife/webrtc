@@ -335,6 +335,15 @@ config("common_config") {
     defines += [ "WEBRTC_INCLUDE_INTERNAL_AUDIO_DEVICE" ]
   }
 
+  # --twinlife-- 2026-11-23: Linux build with Java support, the JNI code needs
+  # the JDK headers (provided by the NDK sysroot on Android).
+  if (rtc_has_java && !is_android) {
+    include_dirs = [
+      "$java_home/include",
+      "$java_home/include/linux",
+    ]
+  }
+
   if (rtc_libvpx_build_vp9) {
     defines += [ "RTC_ENABLE_VP9" ]
   }

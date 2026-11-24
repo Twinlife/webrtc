@@ -1,0 +1,109 @@
+--- a/config/android/abi.gni
++++ b/config/android/abi.gni
+@@ -8,7 +8,8 @@
+ # NOTE: Because Chrome OS builds may depend on targets built with the Android
+ # toolchain, this GNI file may be read and processed from within Chrome OS
+ # toolchains. Checking |is_android| here would therefore be too restrictive.
+-assert(is_android || is_chromeos || is_robolectric)
++# --twinlife-- 2026-11-23: also used by the Linux/Java build
++assert(is_android || is_chromeos || is_robolectric || rtc_has_java)
+ 
+ declare_args() {
+   # Adds intrumentation to each function. Writes a file with the order that
+--- a/config/android/BUILD.gn
++++ b/config/android/BUILD.gn
+@@ -12,8 +12,11 @@
+   import("//build/toolchain/concurrent_links.gni")
+ }
+ 
+-assert(is_android)
++# --twinlife-- 2026-11-23: also used by the Linux/Java build
++assert(is_android || rtc_has_java)
+ 
++# --twinlife-- 2026-11-23: Android only, not used by the Linux/Java build.
++if (is_android) {
+ # This is included by reference in the //build/config/compiler config that
+ # is applied to all targets. It is here to separate out the logic that is
+ # Android-only.
+@@ -79,6 +82,8 @@
+   # to the assembler.
+   asmflags = cflags
+ }
++}
++# --twinlife-- 2026-11-23
+ 
+ # This is included by reference in the //build/config/compiler:runtime_library
+ # config that is applied to all targets. It is here to separate out the logic
+--- a/config/android/config.gni
++++ b/config/android/config.gni
+@@ -508,3 +508,13 @@
+ 
+   android_logs = [ "android_ndk_api_level=${android_ndk_api_level}" ]
+ }
++
++# --twinlife-- 2026-11-23: Linux build with Java support (rtc_has_java).
++# generate_jar_jni() runs javap on JDK classes (java/lang/Integer, ...) from this
++# jar.  The JDK 17 has no rt.jar anymore: use the public Android SDK, which
++# provides the same java.lang / java.util API.
++if (rtc_has_java && !is_android) {
++  public_android_sdk_jar =
++      "//third_party/android_sdk/public/platforms/android-37.0/android.jar"
++}
++# --twinlife-- 2026-11-23
+--- a/config/android/internal_rules.gni
++++ b/config/android/internal_rules.gni
+@@ -17,7 +17,8 @@
+ if (current_toolchain == default_toolchain) {
+   import("//build/toolchain/concurrent_links.gni")
+ }
+-assert(is_android)
++# --twinlife-- 2026-11-23: also used by the Linux/Java build
++assert(is_android || rtc_has_java)
+ 
+ default_android_sdk_dep = "//third_party/android_sdk:android_sdk_java"
+ _kotlin_stdlib_dep = "//third_party/kotlin_stdlib:kotlin_stdlib_java"
+--- a/config/android/rules.gni
++++ b/config/android/rules.gni
+@@ -10,8 +10,9 @@
+ import("//build/config/sanitizers/sanitizers.gni")
+ import("//build_overrides/build.gni")
+ 
++# --twinlife-- 2026-11-23: also used by the Linux/Java build
+ assert(
+-    is_android || is_robolectric,
++    is_android || is_robolectric || rtc_has_java,
+     "current_toolchain=$current_toolchain default_toolchain=$default_toolchain")
+ 
+ _sanitizer_runtimes = []
+--- a/config/BUILDCONFIG.gn
++++ b/config/BUILDCONFIG.gn
+@@ -155,6 +155,17 @@
+   # DON'T ADD MORE FLAGS HERE. Read the comment above.
+ }
+ 
++# --twinlife-- 2026-11-23: Linux build with Java support (JNI), for the engines.
++# Declared here so that //build/config/android and //third_party/jni_zero can see them.
++declare_args() {
++  # Build the Android JNI bindings for a desktop JVM (Linux).
++  rtc_has_java = false
++
++  # JDK used for the JNI headers when rtc_has_java is set.
++  java_home = ""
++}
++# --twinlife-- 2026-11-23
++
+ declare_args() {
+   # Debug build. Enabling official builds automatically sets is_debug to false.
+   is_debug = !is_official_build
+--- a/config/sanitizers/sanitizers.gni
++++ b/config/sanitizers/sanitizers.gni
+@@ -56,7 +56,8 @@
+   # See http://clang.llvm.org/docs/ControlFlowIntegrity.html
+   #
+   # TODO(pcc): Remove this flag if/when CFI is enabled in all official builds.
+-  is_cfi = is_official_build && is_clang &&
++  # --twinlife-- 2026-11-23: no CFI for the Linux/Java build (as in our former //build fork)
++  is_cfi = is_official_build && is_clang && !rtc_has_java &&
+            ((target_os == "linux" && target_cpu == "x64") ||
+             (is_chromeos && is_chromeos_device))
+ 

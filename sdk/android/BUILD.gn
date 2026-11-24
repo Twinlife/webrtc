@@ -27,9 +27,12 @@ if (is_android || rtc_has_java) {
       public_deps = [
         ":libjingle_peerconnection_jni",
         ":libjingle_peerconnection_so",
-        ":libwebrtc",
         ":native_api",
       ]
+      # --twinlife-- 2026-11-23: no Java library for the Linux/Java build
+      if (is_android) {
+        public_deps += [ ":libwebrtc" ]
+      }
     }
   }
 
@@ -37,6 +40,8 @@ if (is_android || rtc_has_java) {
   # Aggregate targets #
   #####################
 
+  # --twinlife-- 2026-11-23: no Java library for the Linux/Java build
+  if (is_android) {
   dist_jar("libwebrtc") {
     _target_dir_name = get_label_info(":$target_name", "dir")
     output = "${root_out_dir}/lib.java${_target_dir_name}/${target_name}.jar"
@@ -71,6 +76,8 @@ if (is_android || rtc_has_java) {
       "../../third_party/jni_zero:jni_zero_java",
     ]
   }
+  }
+  # --twinlife-- 2026-11-23
 
   # The native API is currently experimental and may change without notice.
   group("native_api") {
@@ -142,10 +149,12 @@ if (is_android || rtc_has_java) {
 
     # suppressed_configs += [ "//build/config/android:hide_all_but_jni_onload" ]
     configs += [ "//build/config/android:hide_all_but_jni" ]
-    ldflags = [
-      "-lEGL",
-      "-Wl,--build-id",
-    ]
+    ldflags = [ "-Wl,--build-id" ]
+
+    # --twinlife-- 2026-11-23: no EGL for the Linux/Java build (headless servers)
+    if (is_android) {
+      ldflags += [ "-lEGL" ]
+    }
     # --twinlife-- 200317
     if (rtc_has_java) {
       include_dirs = [ "$java_home/include", "$java_home/include/linux" ]
@@ -159,13 +168,15 @@ if (is_android || rtc_has_java) {
       ":libjingle_peerconnection_jni",
       ":libjingle_peerconnection_metrics_default_jni",
       ":native_api_jni",
-      ":video_egl_jni",
       "../../pc:libjingle_peerconnection",
       "../../rtc_base:checks",
       "../../rtc_base:logging",
       "../../rtc_base:ssl_adapter",
       "//third_party/jni_zero",
     ]
+    if (is_android) {
+      deps += [ ":video_egl_jni" ]
+    }
     output_extension = "so"
   }
 

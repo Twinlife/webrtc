@@ -12,7 +12,8 @@ import("//build/config/ozone.gni")
 import("//build/config/sanitizers/sanitizers.gni")
 import("//build/config/sysroot.gni")
 import("//build_overrides/build.gni")
-if (is_android) {
+# --twinlife-- 2026-11-23: also for the Linux/Java build
+if (is_android || rtc_has_java) {
   import("//build/config/android/config.gni")
   import("//build/config/android/rules.gni")
   import("//third_party/jni_zero/jni_zero.gni")
@@ -55,8 +56,8 @@ declare_args() {
   # Setting this to true will make RTC_EXPORT (see rtc_base/system/rtc_export.h)
   # expand to code that will manage symbols visibility.
   rtc_enable_symbol_export = false
-  rtc_java_home = ""
-  rtc_has_java = false
+  # --twinlife-- 2026-11-23: rtc_has_java and java_home are declared in
+  # //build/config/BUILDCONFIG.gn (see twinlife/build).
 }
 
 declare_args() {
@@ -1244,6 +1245,14 @@ if (is_mac || is_ios) {
 
 if (is_android || is_linux) {
   template("rtc_android_library") {
+    # --twinlife-- 2026-11-23: for the Linux/Java build (rtc_has_java), the Java
+    # sources are shipped separately (twinlife/bin/collect-java.sh): only the
+    # JNI native code is built, don't compile the Java library.
+    if (!is_android) {
+      group(target_name) {
+        not_needed(invoker, "*")
+      }
+    } else {
     android_library(target_name) {
       forward_variables_from(invoker,
                              "*",
@@ -1261,6 +1270,8 @@ if (is_android || is_linux) {
 
       not_needed([ "android_manifest" ])
     }
+    }
+    # --twinlife-- 2026-11-23
   }
 
   template("rtc_android_apk") {

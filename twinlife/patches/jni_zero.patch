@@ -1,0 +1,167 @@
+--- a/BUILD.gn
++++ b/BUILD.gn
+@@ -42,6 +42,11 @@
+   visibility = [ ":*" ]
+ }
+ 
++# config("java_include_config") {
++#  cflags = [ "-I" + java_home + "/include" ]
++#  cflags += [ "-I" + java_home + "/include/linux" ]
++# }
++
+ generate_jar_jni("system_jni_unchecked_exceptions") {
+   classes = [
+     "java/lang/ClassLoader.class",
+@@ -92,9 +97,12 @@
+ 
+   if (is_android) {
+     libs = [ "log" ]
+-  } else if (is_robolectric) {
++  } else if (is_robolectric || is_linux) {
+     public_configs = [ "//third_party/jdk:jdk" ]
+   }
++  if (is_linux) {
++    defines += [ "JNI_ZERO_IS_JAVA" ]
++  }
+ 
+   deps = [ ":generate_jni($default_toolchain)" ]
+   if (build_with_chromium) {
+@@ -106,6 +114,15 @@
+   ]
+ }
+ 
++# --twinlife-- 2026-11-23: Linux/Java build, the Java classes are not compiled
++# (only the JNI native code is built).
++if (rtc_has_java && !is_android) {
++  group("jni_zero_java") {
++  }
++  group("gendeps_java") {
++  }
++}
++
+ if (enable_java_templates && is_android) {
+   import("//build/config/android/rules.gni")
+ 
+--- a/jni_zero.cc
++++ b/jni_zero.cc
+@@ -4,6 +4,9 @@
+ 
+ #include "third_party/jni_zero/jni_zero.h"
+ 
++// --twinlife-- 2026-02-11: don't create the empty Map and List objects
++#pragma clang diagnostic ignored "-Wunused-function"
++
+ #include <sys/prctl.h>
+ 
+ #include <cassert>
+@@ -122,7 +125,7 @@
+       args.name = thread_name;
+     }
+ 
+-#if defined(JNI_ZERO_IS_ROBOLECTRIC)
++#if defined(JNI_ZERO_IS_ROBOLECTRIC) || defined(JNI_ZERO_IS_JAVA)
+     ret = g_jvm->AttachCurrentThread(reinterpret_cast<void**>(&env), &args);
+ #else
+     ret = g_jvm->AttachCurrentThread(&env, &args);
+@@ -139,7 +142,7 @@
+   args.name = const_cast<char*>(thread_name.c_str());
+   args.group = nullptr;
+   JNIEnv* env = nullptr;
+-#if defined(JNI_ZERO_IS_ROBOLECTRIC)
++#if defined(JNI_ZERO_IS_ROBOLECTRIC) || defined(JNI_ZERO_IS_JAVA)
+   jint ret = g_jvm->AttachCurrentThread(reinterpret_cast<void**>(&env), &args);
+ #else
+   jint ret = g_jvm->AttachCurrentThread(&env, &args);
+@@ -163,6 +166,7 @@
+   }
+   g_jvm = vm;
+   JNIEnv* env = AttachCurrentThread();
++#if 0 // --twinlife-- 2026-02-11: don't create the empty Map and List objects
+ #if defined(JNI_ZERO_MULTIPLEXING_ENABLED)
+   JniZeroJni::crashIfMultiplexingMisaligned(env, kJniZeroHashWhole,
+                                             kJniZeroHashPriority);
+@@ -194,6 +198,18 @@
+     }
+     g_class_resolver = &DefaultClassResolver;
+   }
++#else
++  // --twinlife-- 2026-11-02: the org.jni_zero Java classes are not shipped with
++  // the library, so JniZeroJni::init() cannot be called.  Set up the globals the
++  // generated code relies on from JNI system classes.  g_class_resolver is left
++  // null here: WebRTC installs its own in InitClassLoader() (jni_onload.cc).
++  g_empty_string.Reset(env, CreateLeaky(env, env->NewString(nullptr, 0)));
++  g_string_class = GetClassGlobalRef(env, g_empty_string.obj());
++  g_object_class = static_cast<jclass>(
++      env->NewGlobalRef(env->GetSuperclass(g_string_class)));
++  g_class_loader_class = static_cast<jclass>(
++      env->NewGlobalRef(env->FindClass("java/lang/ClassLoader")));
++#endif // --twinlife-- 2026-02-11: don't create the empty Map and List objects
+ }
+ 
+ void DisableJvmForTesting() {
+--- a/jni_zero.gni
++++ b/jni_zero.gni
+@@ -4,7 +4,7 @@
+ 
+ import("//build/config/android/config.gni")
+ import("//build/config/compiler/compiler.gni")
+-if (is_android) {
++if (is_android || rtc_has_java) {
+   import("//build/config/android/rules.gni")
+ }
+ 
+@@ -468,7 +468,19 @@
+       }
+     }
+ 
+-    if (_from_source) {
++    if (rtc_has_java && !is_android) {
++      # --twinlife-- 2026-11-23: Linux/Java build, only the JNI headers are used,
++      # the Java classes are not compiled.
++      group("${_final_target_name}_java") {
++        not_needed(invoker, [ "public_deps" ])
++        if (_from_source) {
++          not_needed([
++                       "_srcjar_output",
++                       "_placeholder_srcjar_output",
++                     ])
++        }
++      }
++    } else if (_from_source) {
+       java_library("${_final_target_name}_java") {
+         forward_variables_from(invoker, TESTONLY_AND_VISIBILITY)
+ 
+--- a/logging.cc
++++ b/logging.cc
+@@ -13,7 +13,7 @@
+ #include <stdio.h>
+ #include <atomic>
+ #include <memory>
+-#ifndef JNI_ZERO_IS_ROBOLECTRIC
++#if !defined(JNI_ZERO_IS_ROBOLECTRIC) && !defined(JNI_ZERO_IS_JAVA)
+ #include <android/log.h>
+ #include <android/set_abort_message.h>
+ #endif
+@@ -68,8 +68,8 @@
+     return;
+   }
+ 
+-#ifdef JNI_ZERO_IS_ROBOLECTRIC
+-  fprintf(stderr, "%s:%d %s\n", fname, line, log_msg);
++#if defined(JNI_ZERO_IS_ROBOLECTRIC) || defined(JNI_ZERO_IS_JAVA)
++  fprintf(stderr, "%d -> %s:%d %s\n", level, fname, line, log_msg);
+ #else
+   __android_log_print(int{ANDROID_LOG_DEBUG} + level, "jni_zero", "%s:%d %s",
+                       fname, line, log_msg);
+@@ -77,9 +77,11 @@
+     android_set_abort_message(log_msg);
+   }
+ #endif
++#if !defined(JNI_ZERO_IS_JAVA)
+   if (level >= kLogFatal) {
+     JNI_ZERO_IMMEDIATE_CRASH();
+   }
++#endif
+ }
+ 
+ }  // namespace jni_zero

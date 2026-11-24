@@ -43,9 +43,12 @@ case ${TARGET} in
 	;;
 
     linux)
-	rm -f libs/arm64-v8a/libjingle_peerconnection_so.so
+	rm -f libs/linux-x86_64/libjingle_peerconnection_so.so
         export JAVA_HOME=`pwd`/third_party/jdk/current
-        ninja -k50 -C out-64/Release libjingle_peerconnection_so
+        ninja -k50 -C out-linux/Release libjingle_peerconnection_so || exit 1
+
+	mkdir -p libs/linux-x86_64
+	cp out-linux/Release/libjingle_peerconnection_so.so libs/linux-x86_64/ || exit 1
         ;;
 
 esac
