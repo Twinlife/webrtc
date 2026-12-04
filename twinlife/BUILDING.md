@@ -19,7 +19,7 @@ https://webrtc.github.io/webrtc-org/native-code/development/
    $ export PATH=.../webrtc_google/depot_tools:$PATH
    ```
 
-3. Getting webrtc code
+3. Getting WebRTC code
    If you want to build for Android, use (be patient):
 
    ```bash
@@ -32,7 +32,7 @@ https://webrtc.github.io/webrtc-org/native-code/development/
    $ fetch --nohooks webrtc_ios
    ```
 
-   Then, following the process to get webrtc code:
+   Then, following the process to get WebRTC code:
 
    ```bash
    $ gclient sync
@@ -53,10 +53,11 @@ https://webrtc.github.io/webrtc-org/native-code/development/
 
 ## Prepare source tree
 
-Our preparation script will setup various symbolic link to WebRTC 144
-tools, third_party, buildtools, base, testing and build directories.
-Setup the `WEBRTC_SRC_DIR` environment variable to refer to the WebRTC
-extraction and run our `webrtc-setup.sh` script.
+Our preparation script will set up: 
+- symbolic links to WebRTC 150 tools, buildtools and testing directories
+- a build and a third_party directory with both symlinks and our own patched files (see below)
+
+Set up the `WEBRTC_SRC_DIR` environment variable to refer to the WebRTC extraction and run our `webrtc-setup.sh` script.
 
    ```bash
    $ export WEBRTC_SRC_DIR=.../webrtc_google/src
@@ -67,7 +68,7 @@ extraction and run our `webrtc-setup.sh` script.
 
 Run the `build.sh` script at the top of our WebRTC source tree.
 On Linux, the script will configure to build WebRTC for Android and
-on MacOS, it will configure for iOS target.
+on macOS, it will configure for iOS target.
 This generates the Ninja project files by using `gn` and our specific
 configuration:
 
@@ -77,7 +78,8 @@ configuration:
 
 ## Compiling
 
-Run the `build-release.sh` script to build the 32-bit and 64-bit Android or iOS 64-bit libraries.
+Run the `build-release.sh` script to build the Android ARM32, ARM64 and x86_64 libraries, 
+or iOS 64-bit libraries (both device and emulator).
 
 ```bash
 ./twinlife/bin/build-release.sh

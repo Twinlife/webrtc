@@ -12,7 +12,7 @@ fi
 
 if test ! -f twinlife/bin/webrtc-setup.sh; then
    echo "You should run the script from a Twinlife/webrtc.git cloned repository"
-   echo 1
+   exit 1
 fi
 
 rm -rf third_party tools base buildtools testing build
