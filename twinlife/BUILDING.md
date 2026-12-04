@@ -40,10 +40,10 @@ https://webrtc.github.io/webrtc-org/native-code/development/
 	19G	.
    ```
 
-4. Switch to the same WebRTC branch as our integration: WebRTC 144
+4. Switch to the same WebRTC branch as our integration: WebRTC 150
    ```bash
    $ cd src
-   $ git checkout -b 7559/master branch-heads/7559
+   $ git checkout -b 7871/master branch-heads/7871
    $ git pull origin
    $ gclient sync
    $ gclient sync -D
